@@ -929,22 +929,58 @@ export const getMonthlySummaryWithAvg = async (year, shedId = null) => {
   }
 };
 
-export const getDailyTrend = async (year, month, shedId = null) => {
+// export const getDailyTrend = async (year, month, shedId = null) => {
+//   const conn = await getConnection();
+//   try {
+//     const binds = { year: Number(year), month: Number(month) };
+//     const shedClause = shedFilter(shedId, binds);
+//     const sql = `
+//       SELECT
+//         TO_CHAR(PRODUCTION_DATE, 'DD Mon') AS DAY_LABEL,
+//         TO_CHAR(PRODUCTION_DATE, 'DD')     AS DAY_NUM,
+//         SUM(QTY)                           AS QTY
+//       FROM EGG_PRODUCTION
+//       WHERE EXTRACT(YEAR  FROM PRODUCTION_DATE) = :year
+//         AND EXTRACT(MONTH FROM PRODUCTION_DATE) = :month
+//         ${shedClause}
+//       GROUP BY PRODUCTION_DATE, TO_CHAR(PRODUCTION_DATE, 'DD Mon'), TO_CHAR(PRODUCTION_DATE, 'DD')
+//       ORDER BY PRODUCTION_DATE ASC
+//     `;
+//     const result = await conn.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+//     return result.rows;
+//   } finally {
+//     await conn.close();
+//   }
+// };
+
+
+export const getDailyTrend = async (year, month = null, shedId = null) => {
   const conn = await getConnection();
   try {
-    const binds = { year: Number(year), month: Number(month) };
+    const binds = { year: Number(year) };
+
+    // month optional: na dile pura year-er data
+    let monthClause = '';
+    if (month) {
+      monthClause = `AND EXTRACT(MONTH FROM PRODUCTION_DATE) = :month`;
+      binds.month = Number(month);
+    }
+
     const shedClause = shedFilter(shedId, binds);
+
+    // TRUNC diye date-wise group, jate 1 Jan ar 1 Feb alada thake
+    // ar PRODUCTION_DATE e time part thakleo ek din ek row hoy
     const sql = `
       SELECT
-        TO_CHAR(PRODUCTION_DATE, 'DD Mon') AS DAY_LABEL,
-        TO_CHAR(PRODUCTION_DATE, 'DD')     AS DAY_NUM,
-        SUM(QTY)                           AS QTY
+        TO_CHAR(TRUNC(PRODUCTION_DATE), 'DD Mon') AS DAY_LABEL,
+        TO_CHAR(TRUNC(PRODUCTION_DATE), 'DD')     AS DAY_NUM,
+        SUM(QTY)                                  AS QTY
       FROM EGG_PRODUCTION
-      WHERE EXTRACT(YEAR  FROM PRODUCTION_DATE) = :year
-        AND EXTRACT(MONTH FROM PRODUCTION_DATE) = :month
+      WHERE EXTRACT(YEAR FROM PRODUCTION_DATE) = :year
+        ${monthClause}
         ${shedClause}
-      GROUP BY PRODUCTION_DATE, TO_CHAR(PRODUCTION_DATE, 'DD Mon'), TO_CHAR(PRODUCTION_DATE, 'DD')
-      ORDER BY PRODUCTION_DATE ASC
+      GROUP BY TRUNC(PRODUCTION_DATE)
+      ORDER BY TRUNC(PRODUCTION_DATE) ASC
     `;
     const result = await conn.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     return result.rows;

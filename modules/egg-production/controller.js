@@ -202,11 +202,27 @@ export const getMonthlySummaryWithAvg = async (req, res) => {
   }
 };
 
+// export const getDailyTrend = async (req, res) => {
+//   try {
+//     const year  = req.query.year  ?? new Date().getFullYear();
+//     const month = req.query.month ?? new Date().getMonth() + 1;
+//     const rows  = await eggProductionService.getDailyTrend(year, month, parseShedId(req.query.shedId));
+//     res.json({ success: true, data: rows });
+//   } catch (err) {
+//     res.status(500).json({ success: false, message: err.message });
+//   }
+// };
+
 export const getDailyTrend = async (req, res) => {
   try {
-    const year  = req.query.year  ?? new Date().getFullYear();
-    const month = req.query.month ?? new Date().getMonth() + 1;
-    const rows  = await eggProductionService.getDailyTrend(year, month, parseShedId(req.query.shedId));
+    const year  = req.query.year ?? new Date().getFullYear();
+    // month optional: na dile null = pura year
+    const month = req.query.month ? Number(req.query.month) : null;
+    const rows  = await eggProductionService.getDailyTrend(
+      year,
+      month,
+      parseShedId(req.query.shedId)
+    );
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

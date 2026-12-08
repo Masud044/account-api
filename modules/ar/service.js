@@ -1,6 +1,8 @@
 // Accounts Receivable routes — a direct port of D:\xampp\htdocs\hms\receivable\api.php.
 import { getConnection, oracledb } from '../../config/db.js';
 import { postJournal, isPosted } from '../gl/service.js';
+// Adjust this path to where your ledger-period-calendar module lives relative to this file.
+import { getPeriodStatusForDate } from '../ledger-period-calendar/service.js';
 
 // Real CHART_OF_ACCOUNT leaf accounts added specifically for this module.
 const AR_RECEIVABLE_ACCOUNT = '1020120000'; // Accounts Receivable - Trade (asset)
@@ -14,6 +16,20 @@ const AP_ADVANCE_ACCOUNT = '1020130000';
 // Reads the company's real customer master (CUSTOMER_INFO, copied over from the
 // BWA instance) — not a synthetic table of this module's own. STATUS there is a
 // NUMBER (1 = active), unlike this app's own earlier 'Y'/'N' convention.
+
+
+// Returns an error message when the AR period for `date` is missing or CLOSED, else null.
+// Never throws: a failed lookup comes back as a normal error message.
+async function arPeriodError(date) {
+  try {
+    const p = await getPeriodStatusForDate('AR', date);
+    if (!p) return `No ledger period is defined for AR date ${date}. Please set up the period calendar first.`;
+    if (p.STATUS === 'CLOSED') return `AR period "${p.PERIOD_NAME}" is closed for posting. Choose a date within an open period.`;
+    return null;
+  } catch (e) {
+    return `Could not check the AR ledger period for ${date}: ${e.message}`;
+  }
+}
 export const listCustomers = async () => {
   let rows;
   {
@@ -270,7 +286,8 @@ export const recordAdvance = async (body) => {
   const lines = Array.isArray(body.lines) ? body.lines : [];
 
   if (!customerId || !date || !bankAccount) return { status: 400, body: { ok: false, error: 'customer_id, date and bank_account_code are required' } };
-
+const periodErr = await arPeriodError(date);
+if (periodErr) return { status: 400, body: { ok: false, error: periodErr } };
   const validLines = [];
   let total = 0;
   for (const l of lines) {
@@ -370,6 +387,9 @@ export const saveInvoice = async (body) => {
 
   if (!customerId || !invoiceDate) return { status: 400, body: { ok: false, error: 'customer_id and invoice_date are required' } };
   if (!invoiceNo) return { status: 400, body: { ok: false, error: 'Invoice number is required' } };
+
+  const periodErr = await arPeriodError(invoiceDate);
+if (periodErr) return { status: 400, body: { ok: false, error: periodErr } };
 
   let dup;
   {
@@ -552,6 +572,8 @@ export const settle = async (body) => {
   const applications = Array.isArray(body.applications) ? body.applications : [];
 
   if (!customerId || !date) return { status: 400, body: { ok: false, error: 'customer_id and date are required' } };
+  const periodErr = await arPeriodError(date);
+if (periodErr) return { status: 400, body: { ok: false, error: periodErr } };
 
   let totalCash = 0, totalFromAdvance = 0;
   for (const a of applications) {

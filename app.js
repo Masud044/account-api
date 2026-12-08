@@ -131,6 +131,9 @@ import incomeReportRouter from "./modules/income-report/route.js";
 import expenseGlReportRouter from "./modules/expense-report/route.js";
 import balanceSheetRouter from "./modules/balance-report/route.js";
 
+import salesDashboardRoutes from "./modules/sale-dashboard-performance/route.js"; // path tomar moto
+
+
 
 
 
@@ -186,6 +189,7 @@ app.use("/api/account-code", accountCodeRoutes);
 app.use("/api/dashboard-cash",          dashboardCashRoutes);      // GET  /api/dashboard/cash?month=&year=
 app.use("/api/dashboard-expense",       dashboardExpenseRoutes);   // GET  /api/dashboard/expense?month=&year=
 app.use("/api/dashboard-income",        dashboardIncomeRoutes);    // GET  /api/dashboard/income?month=&year=
+ app.use("/api/report", salesDashboardRoutes);
  
 // GL — specific paths must come BEFORE the catch-all /api/gl routes
 app.use("/api/gl-account-code",         glAccountCodeRoutes);      // GET  /api/gl/account-code

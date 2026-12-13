@@ -35,20 +35,31 @@ export const getIncomeStatement = async (fromDate, toDate) => {
 };
 
 // Expense Statement - Expense accounts breakdown
+// Expense Statement - Expense accounts breakdown (cancelled invoice bad)
 export const getExpenseStatement = async (fromDate, toDate) => {
   const conn = await getConnection();
   try {
     const sql = `
-      SELECT
-             C.FULL_PATH ACCOUNT_HEAD,
-             SUM(NVL(L.DEBIT,0) - NVL(L.CREDIT,0)) AMOUNT
+      SELECT '> Expense > ' ||
+             CASE
+                  WHEN TO_CHAR(L.CODE) LIKE '514%' THEN 'Cattle Details > '
+                  WHEN TO_CHAR(L.CODE) LIKE '515%' THEN 'Chicken Details > '
+             END || TRIM(C.ACCOUNT_NAME)                          AS ACCOUNT_HEAD,
+             SUM(NVL(L.DEBIT,0) - NVL(L.CREDIT,0))                AS AMOUNT,
+             SUM(SUM(NVL(L.DEBIT,0) - NVL(L.CREDIT,0))) OVER ()   AS TOTAL_EXPENSE
         FROM GLMASTER H
         JOIN GLDETAILS L ON H.ID = L.GLMASTERID
-        JOIN COA C ON L.CODE = C.ACCOUNT_ID
-       WHERE H.GL_ENTRY_DATE BETWEEN :P_FROM_DATE AND :P_TO_DATE
-         AND UPPER(C.FULL_PATH) LIKE '%EXPENSE%'
-       GROUP BY C.FULL_PATH
-       ORDER BY C.FULL_PATH
+        JOIN CHART_OF_ACCOUNT C ON L.CODE = C.ACCOUNT_ID
+       WHERE TO_CHAR(L.CODE) LIKE '5%'
+         AND H.GL_ENTRY_DATE >= :P_FROM_DATE
+         AND H.GL_ENTRY_DATE <  TRUNC(:P_TO_DATE) + 1
+         AND NOT EXISTS (SELECT 1
+                           FROM XX_AP_INVOICE_H_T IH, XX_AP_JOURNAL_H_T JH
+                          WHERE IH.INVOICE_ID = JH.SOURCE_ID
+                            AND JH.JOURNAL_NO = H.VOUCHERNO
+                            AND UPPER(IH.STATUS) LIKE 'CANCEL%')
+       GROUP BY L.CODE, C.ACCOUNT_NAME
+       ORDER BY L.CODE
     `;
 
     const binds = {
@@ -62,4 +73,3 @@ export const getExpenseStatement = async (fromDate, toDate) => {
     await conn.close();
   }
 };
-

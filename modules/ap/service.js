@@ -4472,8 +4472,9 @@ export const getVendor = async (params) => {
   if (!sup.length) return { status: 400, body: { ok: false, error: 'Vendor not found' } };
 
   const invoiceRows = await runSelect(
-    `SELECT INVOICE_ID AS "id", INVOICE_NO AS "no", SUPPLIER_INVOICE_NO AS "supNo",
-            TO_CHAR(DUE_DATE,'YYYY-MM-DD') AS "due", TOTAL_AMOUNT AS "total", BALANCE_DUE AS "balance",
+   `SELECT INVOICE_ID AS "id", INVOICE_NO AS "no", SUPPLIER_INVOICE_NO AS "supNo",
+        TO_CHAR(INVOICE_DATE,'YYYY-MM-DD') AS "date",
+        TO_CHAR(DUE_DATE,'YYYY-MM-DD') AS "due", TOTAL_AMOUNT AS "total", BALANCE_DUE AS "balance",
             ADVANCE_ADJUSTED AS "advanceAdjusted", PAID_AMOUNT AS "paid", STATUS AS "status", REMARKS AS "note"
        FROM XX_AP_INVOICE_H_T WHERE SUPPLIER_ID = :id AND STATUS != 'Cancelled' ORDER BY DUE_DATE`,
     { id: supplierId }
@@ -5374,16 +5375,33 @@ async function checkEditable(conn, type, id, lock = false) {
     if (head.status === 'Cancelled') return no('Advance is cancelled');
     if (Number(head.adj) > 0 || (await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE ADVANCE_ID = :id`, { id })) > 0) return no('This advance is applied to an invoice. Cancel that first.');
     if ((await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_ADVANCE_REFUND_T WHERE ADVANCE_ID = :id AND NVL(STATUS,'Active') != 'Cancelled'`, { id })) > 0) return no('A refund exists for this advance. Cancel it first.');
-  } else if (type === 'INVOICE') {
-    head = (await qc(conn, `SELECT INVOICE_NO AS "no", STATUS AS "status", SUPPLIER_ID AS "supplierId", NVL(PAID_AMOUNT,0) AS "paid", NVL(ADVANCE_ADJUSTED,0) AS "adv" FROM XX_AP_INVOICE_H_T WHERE INVOICE_ID = :id${fu}`, { id }))[0];
-    if (!head) return no('Invoice not found');
-    if (head.status === 'Cancelled') return no('Invoice is cancelled');
-    // advance applied THROUGH a payment = child record -> block
-    if ((await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE INVOICE_ID = :id AND PAYMENT_ID IS NOT NULL`, { id })) > 0) return no('An advance was applied through a payment. Cancel that payment first.');
-    if (Number(head.paid) > 0 || (await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_PAYMENT_L_T pl JOIN XX_AP_PAYMENT_H_T p ON p.PAYMENT_ID = pl.PAYMENT_ID WHERE pl.INVOICE_ID = :id AND NVL(p.STATUS,'Active') != 'Cancelled'`, { id })) > 0) return no('A payment exists for this invoice. Cancel the payment first.');
-    // advance linked at invoice-creation time (allowed)
-    adj = await qc(conn, `SELECT ADJUSTMENT_ID AS "id", ADVANCE_ID AS "advanceId", ADJUSTED_AMOUNT AS "applied" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE INVOICE_ID = :id AND PAYMENT_ID IS NULL`, { id });
-    if (adj.length > 1) return no('This invoice has more than one advance linked and cannot be edited.');
+  // } else if (type === 'INVOICE') {
+  //   head = (await qc(conn, `SELECT INVOICE_NO AS "no", STATUS AS "status", SUPPLIER_ID AS "supplierId", NVL(PAID_AMOUNT,0) AS "paid", NVL(ADVANCE_ADJUSTED,0) AS "adv" FROM XX_AP_INVOICE_H_T WHERE INVOICE_ID = :id${fu}`, { id }))[0];
+  //   if (!head) return no('Invoice not found');
+  //   if (head.status === 'Cancelled') return no('Invoice is cancelled');
+  //   // advance applied THROUGH a payment = child record -> block
+  //   if ((await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE INVOICE_ID = :id AND PAYMENT_ID IS NOT NULL`, { id })) > 0) return no('An advance was applied through a payment. Cancel that payment first.');
+  //   if (Number(head.paid) > 0 || (await cnt(conn, `SELECT COUNT(*) AS "c" FROM XX_AP_PAYMENT_L_T pl JOIN XX_AP_PAYMENT_H_T p ON p.PAYMENT_ID = pl.PAYMENT_ID WHERE pl.INVOICE_ID = :id AND NVL(p.STATUS,'Active') != 'Cancelled'`, { id })) > 0) return no('A payment exists for this invoice. Cancel the payment first.');
+  //   // advance linked at invoice-creation time (allowed)
+  //   adj = await qc(conn, `SELECT ADJUSTMENT_ID AS "id", ADVANCE_ID AS "advanceId", ADJUSTED_AMOUNT AS "applied" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE INVOICE_ID = :id AND PAYMENT_ID IS NULL`, { id });
+  //   if (adj.length > 1) return no('This invoice has more than one advance linked and cannot be edited.');
+
+
+} else if (type === 'INVOICE') {
+  head = (await qc(conn, `SELECT INVOICE_NO AS "no", STATUS AS "status", SUPPLIER_ID AS "supplierId",
+          NVL(PAID_AMOUNT,0) AS "paid", NVL(ADVANCE_ADJUSTED,0) AS "adv",
+          NVL(GROSS_AMOUNT,0) + NVL(TAX_AMOUNT,0) AS "invTotal"
+     FROM XX_AP_INVOICE_H_T WHERE INVOICE_ID = :id${fu}`, { id }))[0];
+  if (!head) return no('Invoice not found');
+  if (head.status === 'Cancelled') return no('Invoice is cancelled');
+  // fully paid = read-only; partially paid invoices can still be edited
+  if (Number(head.paid) + Number(head.adv) >= Number(head.invTotal) - 0.001)
+    return no('This invoice is fully paid and can no longer be edited.');
+  // advance linked at invoice-creation time (allowed)
+  adj = await qc(conn, `SELECT ADJUSTMENT_ID AS "id", ADVANCE_ID AS "advanceId", ADJUSTED_AMOUNT AS "applied" FROM XX_AP_ADVANCE_ADJUSTMENT_T WHERE INVOICE_ID = :id AND PAYMENT_ID IS NULL`, { id });
+  if (adj.length > 1) return no('This invoice has more than one advance linked and cannot be edited.');
+
+
   } else if (type === 'PAYMENT') {
     head = (await qc(conn, `SELECT PAYMENT_NO AS "no", STATUS AS "status", SUPPLIER_ID AS "supplierId" FROM XX_AP_PAYMENT_H_T WHERE PAYMENT_ID = :id${fu}`, { id }))[0];
     if (!head) return no('Payment not found');

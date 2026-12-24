@@ -133,7 +133,7 @@ import balanceSheetRouter from "./modules/balance-report/route.js";
 
 import salesDashboardRoutes from "./modules/sale-dashboard-performance/route.js"; // path tomar moto
 
-
+import chickenTypeRouter from './modules/chicken-type/route.js';
 
 
 
@@ -308,6 +308,8 @@ app.use("/api/balance-sheet-report", balanceSheetRouter);
 
 app.use("/api", voucherReviewRoutes);
 app.use("/api/chicken-shed", chickenShedRoutes);
+
+app.use('/api/chicken-types', chickenTypeRouter);
 
 app.use('/api/chicken-mortality-reason', chickenMortalityReasonRoutes);
 app.use('/api/chicken-project-mortality', chickenProjectMortalityRoutes);
